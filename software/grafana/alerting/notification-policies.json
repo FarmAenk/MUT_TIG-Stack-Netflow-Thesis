@@ -11,11 +11,8 @@
         [
           "alert_type",
           "=",
-          "vlan-outage"
+          "infrastructure"
         ]
-      ],
-      "mute_time_intervals": [
-        "outside-business-hours"
       ],
       "continue": true,
       "group_wait": "30s",
@@ -28,11 +25,8 @@
         [
           "alert_type",
           "=",
-          "vlan-outage"
+          "infrastructure"
         ]
-      ],
-      "mute_time_intervals": [
-        "outside-business-hours"
       ],
       "group_wait": "30s",
       "group_interval": "5m",
@@ -66,6 +60,76 @@
       ],
       "mute_time_intervals": [
         "daytime-mute"
+      ],
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "4h"
+    },
+    {
+      "receiver": "Email-MIIX",
+      "group_by": [
+        "alertname",
+        "src"
+      ],
+      "object_matchers": [
+        [
+          "alert_type",
+          "=",
+          "inbound-anomaly"
+        ]
+      ],
+      "continue": true,
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "4h"
+    },
+    {
+      "receiver": "Telegram-MIIX",
+      "group_by": [
+        "alertname",
+        "src"
+      ],
+      "object_matchers": [
+        [
+          "alert_type",
+          "=",
+          "inbound-anomaly"
+        ]
+      ],
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "4h"
+    },
+    {
+      "receiver": "Email-MIIX",
+      "group_by": [
+        "alertname",
+        "src"
+      ],
+      "object_matchers": [
+        [
+          "alert_type",
+          "=",
+          "outbound-anomaly"
+        ]
+      ],
+      "continue": true,
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "4h"
+    },
+    {
+      "receiver": "Telegram-MIIX",
+      "group_by": [
+        "alertname",
+        "src"
+      ],
+      "object_matchers": [
+        [
+          "alert_type",
+          "=",
+          "outbound-anomaly"
+        ]
       ],
       "group_wait": "30s",
       "group_interval": "5m",

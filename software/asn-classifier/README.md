@@ -12,18 +12,29 @@ Python script ที่ generate `app_classify.star` (Starlark) สำหรั�
 
 | File | Purpose |
 |------|---------|
-| `generate_app_classify.py` | Main generator — download iptoasn.com data, build Starlark file |
-| `auto-classify.service` | systemd service unit |
+| `generate_app_classify.py` | Main generator — download iptoasn.com data, build Starlark file from `APP_ASNS` dict |
+| `auto_classify_update.py` | Auto-discover ASN ของ "Other" traffic + เพิ่มเข้า `APP_ASNS` ของ generator + run generator |
+| `auto-classify.service` | systemd service unit (calls `auto_classify_update.py`) |
 | `auto-classify.timer` | systemd timer (daily 03:00) |
 | `app_classify.star` | **NOT in repo** — auto-generated output (in `.gitignore`) |
 
 ## How it works
+
+### Generator (`generate_app_classify.py`)
 
 1. Download `ip2asn-v4.tsv.gz` จาก https://iptoasn.com (~6.7 MB, public domain)
 2. Parse → `asn_ranges = {ASN: [(start_ip, end_ip), ...]}`
 3. รวม ranges ของทุก ASN ใน `APP_ASNS` dictionary แล้ว merge contiguous
 4. Flatten + sort → 3 parallel arrays (STARTS, ENDS, APPS) สำหรับ binary search O(log n)
 5. Write เป็นไฟล์ `app_classify.star`
+
+### Auto-updater (`auto_classify_update.py`)
+
+1. Query top 100 destination IPs in `app=Other` from `raw_24h.netflow` (24h window, > 100 KB threshold)
+2. Lookup each IP → ASN ใน `ip2asn-v4.tsv.gz`
+3. หา ASN ที่ยังไม่อยู่ใน `APP_ASNS` dict + เพิ่มเป็น auto-added category (with comment)
+4. Trigger `generate_app_classify.py` เพื่อ regenerate `app_classify.star`
+5. Copy ไป `/root/TIG_PRODUCTION/app_classify.star` (Telegraf mount target)
 
 ## APP_ASNS Dictionary
 
@@ -47,6 +58,7 @@ APP_ASNS = {
 ```bash
 sudo mkdir -p /opt/topn_rollup
 sudo cp generate_app_classify.py /opt/topn_rollup/
+sudo cp auto_classify_update.py /opt/topn_rollup/
 sudo cp auto-classify.service /etc/systemd/system/
 sudo cp auto-classify.timer /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -54,6 +66,10 @@ sudo systemctl enable --now auto-classify.timer
 
 # Run once to generate initial app_classify.star
 sudo python3 /opt/topn_rollup/generate_app_classify.py
+sudo cp /opt/topn_rollup/app_classify.star /root/TIG_PRODUCTION/app_classify.star
+
+# Reload Telegraf to pick up new starlark file
+docker compose restart telegraf
 ```
 
 ## Verification

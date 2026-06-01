@@ -1,0 +1,12 @@
+{{ define "miix-email-subject" -}}
+{{- if .Alerts.Firing -}}
+{{- $a := index .Alerts.Firing 0 -}}
+{{- $at := $a.Labels.alert_type -}}
+{{- $src := $a.Labels.src -}}
+[FIRING][{{ $a.Labels.Severity | toUpper }}][MAIL] {{ if eq $at "after-hours" }}After-Hours Activity Detected{{ else if eq $at "infrastructure" }}NetFlow Collector Down{{ else if eq $at "inbound-anomaly" }}Inbound Attack on {{ $src }} ({{ template "miix-room" $src }}){{ else if eq $at "outbound-anomaly" }}Compromised Host {{ $src }} ({{ template "miix-room" $src }}){{ else }}{{ $a.Labels.alertname }}{{ end }} – อาคาร Miix
+{{- else if .Alerts.Resolved -}}
+{{- $a := index .Alerts.Resolved 0 -}}
+{{- $at := $a.Labels.alert_type -}}
+[RESOLVED] {{ if eq $at "after-hours" }}After-Hours Activity{{ else if eq $at "infrastructure" }}NetFlow Collector Recovered{{ else if eq $at "inbound-anomaly" }}Inbound Anomaly Cleared{{ else if eq $at "outbound-anomaly" }}Outbound Anomaly Cleared{{ else }}{{ $a.Labels.alertname }}{{ end }} – อาคาร Miix
+{{- end }}
+{{- end }}

@@ -1,0 +1,45 @@
+{{ define "miix-telegram" }}
+{{- range .Alerts.Firing }}
+{{- $at := .Labels.alert_type }}
+{{- $val := 0.0 }}
+{{- $src := .Labels.src }}
+{{- with index .Values "B" }}{{ $val = . }}{{ end }}
+{{ if eq $at "after-hours" }}🚨 [Warning] After-Hours Activity Detected{{ end }}{{ if eq $at "infrastructure" }}🚨 [Critical] NetFlow Collector Down{{ end }}{{ if eq $at "inbound-anomaly" }}🚨 [Critical] Possible Inbound Attack Detected{{ end }}{{ if eq $at "outbound-anomaly" }}🚨 [Critical] Possible Compromised Host{{ end }}
+
+📍 อาคาร: Miix
+🕐 เวลา: {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+{{ if or (eq $at "inbound-anomaly") (eq $at "outbound-anomaly") }}🎯 MIIX IP: {{ $src }}
+🏢 ห้อง: {{ template "miix-room" $src }}{{ end }}
+
+⚠️ ผลกระทบ:
+{{ if eq $at "after-hours" }}มีการใช้งานเครือข่ายช่วงตึกปิด (20:00-06:00) เกินเกณฑ์ 50 MB ใน 30 นาที — อาจเป็นภัยคุกคามด้าน Security{{ end }}{{ if eq $at "infrastructure" }}NetFlow Collector ไม่ได้รับ flow record ใน 10 นาทีล่าสุด — ระบบเฝ้าระวังเครือข่ายหยุดทำงาน{{ end }}{{ if eq $at "inbound-anomaly" }}MIIX endpoint ได้รับ inbound flow จำนวนสูงผิดปกติ — อาจเป็น DDoS, brute-force, port scan หรือ inbound attack จาก external{{ end }}{{ if eq $at "outbound-anomaly" }}MIIX endpoint ส่ง outbound traffic ปริมาณสูงผิดปกติ — อาจเป็น compromised host (botnet, ransomware C2/exfil, unauthorized upload){{ end }}
+
+📊 รายละเอียด:
+{{ if eq $at "after-hours" }}  • Total     : {{ printf "%.0f" $val }} bytes / 30m
+  • Threshold : 26,214,400 bytes (25 MB){{ end }}{{ if eq $at "infrastructure" }}  • Flow records : {{ printf "%.0f" $val }} / 10m
+  • Threshold    : < 1{{ end }}{{ if eq $at "inbound-anomaly" }}  • Inbound flows : {{ printf "%.0f" $val }} / 5m
+  • Threshold    : > 1,000 flows
+  • Target       : {{ $src }} ({{ template "miix-room" $src }}){{ end }}{{ if eq $at "outbound-anomaly" }}  • Outbound     : {{ printf "%.0f" $val }} bytes / 5m
+  • Threshold    : > 104,857,600 bytes (100 MB)
+  • Source       : {{ $src }} ({{ template "miix-room" $src }}){{ end }}
+
+🔍 Action:
+{{ if eq $at "after-hours" }}  1. ดู Top Users panel
+  2. ระบุ Source IP
+  3. ตรวจ scheduled backup
+  4. ผิดปกติ → แจ้ง Security{{ end }}{{ if eq $at "infrastructure" }}  1. ตรวจ Telegraf — docker ps | grep telegraf
+  2. ตรวจ ASR — show flow exporter statistics
+  3. ตรวจ network path ASR → collector UDP 2055
+  4. หาก telegraf หยุด → docker start telegraf{{ end }}{{ if eq $at "inbound-anomaly" }}  1. เปิด dashboard direction=in, target={{ $src }}
+  2. ติดต่อผู้ดูแลห้อง {{ template "miix-room" $src }}
+  3. ตรวจ service ที่ exposed (SSH 22, RDP 3389, web 80/443)
+  4. หาก confirm attack → apply ACL หรือ block ที่ firewall{{ end }}{{ if eq $at "outbound-anomaly" }}  1. เปิด dashboard direction=out, source={{ $src }}
+  2. ติดต่อผู้ดูแลห้อง {{ template "miix-room" $src }}
+  3. ตรวจ Top Destinations + Application + ASN
+  4. หาก confirm compromise → isolate host + แจ้ง Security{{ end }}
+{{ end }}
+{{- if .Alerts.Resolved }}
+✅ [Resolved] {{ len .Alerts.Resolved }} alert(s) cleared
+{{ range .Alerts.Resolved }}{{- $at := .Labels.alert_type }}{{- $src := .Labels.src }}  • {{ if eq $at "after-hours" }}After-Hours{{ else if eq $at "infrastructure" }}NetFlow Collector{{ else if eq $at "inbound-anomaly" }}Inbound{{ else if eq $at "outbound-anomaly" }}Outbound{{ end }}{{ if $src }} on {{ $src }} ({{ template "miix-room" $src }}){{ end }} — resolved {{ .EndsAt.Format "15:04:05" }}
+{{ end }}{{ end }}
+{{- end }}

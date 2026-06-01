@@ -4,7 +4,7 @@
     "name": "Email-MIIX",
     "type": "email",
     "settings": {
-      "addresses": "${ALERT_EMAIL}",
+      "addresses": "your-email@example.com",
       "message": "{{ template \"miix-email-body\" . }}",
       "singleEmail": false,
       "subject": "{{ template \"miix-email-subject\" . }}"
@@ -16,11 +16,12 @@
     "name": "Telegram-MIIX",
     "type": "telegram",
     "settings": {
-      "bottoken": "${TELEGRAM_BOT_TOKEN}",
-      "chatid": "${TELEGRAM_CHAT_ID}",
+      "bottoken": "[REDACTED]",
+      "chatid": "YOUR_TELEGRAM_CHAT_ID",
       "disable_notification": false,
       "disable_web_page_preview": false,
       "message": "{{ template \"miix-telegram\" . }}",
+      "parse_mode": "None",
       "protect_content": false
     },
     "disableResolveMessage": false

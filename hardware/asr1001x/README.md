@@ -35,10 +35,58 @@
 
 ## Verification Commands
 
+### FlexNetFlow Status
+
 ```
-show flow exporter NECS-EXPORT statistics
-show flow monitor MIIX-MONITOR statistics
-show flow interface
+show flow record NECS-RECORD                       ! flow record definition
+show flow exporter NECS-EXPORT                     ! exporter destination + transport
+show flow exporter NECS-EXPORT statistics          ! exported flows + errors counter
+show flow exporter NECS-EXPORT templates           ! NetFlow v9 template ที่ส่งไปแล้ว
+show flow monitor MIIX-MONITOR                     ! monitor + cache config
+show flow monitor MIIX-MONITOR statistics          ! cache entries + records added/aged
+show flow monitor MIIX-MONITOR cache               ! flows ปัจจุบันใน cache
+show flow monitor MIIX-MONITOR cache format table  ! cache แบบตาราง (อ่านง่าย)
+show flow interface                                ! interface ไหนผูก flow monitor
+show flow interface TenGigE 0/0/0                  ! เฉพาะ interface
+```
+
+### Real-time Cache Inspection
+
+```
+show flow monitor MIIX-MONITOR cache filter ipv4 source address 192.168.52.0/24
+show flow monitor MIIX-MONITOR cache sort highest counter bytes top 10
+show flow monitor MIIX-MONITOR cache format csv | redirect bootflash:flow.csv
+```
+
+### Interface / Performance
+
+```
+show interfaces TenGigabitEthernet 0/0/0          ! status + counters
+show interfaces TenGigE 0/0/0 | include rate      ! input/output rate
+show platform hardware qfp active datapath utilization summary ! QFP CPU
+show platform resources                           ! overall resources
+show processes cpu sorted 5min                    ! top CPU processes (control plane)
+show memory statistics                            ! memory usage
+```
+
+### Configuration Inspection
+
+```
+show running-config | section flow                ! แสดง flow record/exporter/monitor
+show running-config | section interface TenGig    ! interface config
+show running-config | section ntp                 ! NTP servers
+show ntp associations                             ! NTP sync status
+show clock                                        ! current time
+```
+
+### General Health
+
+```
+show version                                      ! IOS XE version + uptime
+show inventory                                    ! hardware modules + serials
+show ip interface brief                           ! summary ของทุก interface
+show ip route summary                             ! routing table summary
+show logging | last 50                            ! recent log entries
 ```
 
 ## Notes

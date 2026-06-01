@@ -4,55 +4,81 @@ Grafana 12.4.1 — Visualization + Unified Alerting
 
 ## Contents
 
-- `dashboards/` — Exported dashboard JSON
+- `dashboards/` — Exported dashboard JSON (current production)
 - `alerting/` — Alert rules, contact points, mute timings, notification policies
 - `templates/` — Custom email template with MUT logo
 
-## Dashboard Structure
+## Dashboard
+
+Production มี dashboard เดียวที่ใช้งานจริง:
+
+**`miix-network-monitor-bidir.json`** — MIIX Network Monitor — Production + Bidirectional (UID: `miix-production-bidir`)
+
+### Structure (38 panels)
 
 | Layer | Section |
 |-------|---------|
-| **Intro Row 1** | Network Traffic Overview (Stacked Timeseries Bandwidth per VLAN) |
-| **Intro Row 2** | Live Summary (Stat Cards 4 ตัว: Total Traffic / Flows / Active Users / Unique Sites) |
+| **Intro Row 1** | Building MIIX — Network Traffic Overview (Stacked Bandwidth per VLAN + Inbound vs Outbound) |
+| **Intro Row 2** | Live Summary (4 Stat Cards: Total Traffic / Total Flows / Active Endpoints / Unique Sites) |
 | **Section 1** | Top 10 Conversations |
 | **Section 2** | Top 10 Talkers (+ IP-to-Room mapping) |
-| **Section 3** | Top 10 External Destinations |
-| **Section 4** | Protocol Distribution |
+| **Section 3** | Top 10 Destinations |
+| **Section 4** | Protocol Distribution (TCP/UDP/ICMP) |
 | **Section 5** | Application Detection (ASN-based) |
-| **Section 6** | Per-Room Usage (VLAN dropdown filter) |
+| **Section 6** | Per-Room Usage (VLAN 1311-1341 dropdown filter) |
 
-Template Variables:
-- `$resolution` — Last 24h / 7 days / 180 days (maps to raw_24h / agg_5m_7d / agg_1h_180d)
-- `$vlan` — 14 VLAN ของอาคาร MIIX
+### Template Variables
 
-## Alert Rules (2 dimensions)
+- `$resolution` — Last 24 hours / Last 7 days / Last 180 days (maps to `raw_24h` / `agg_5m_7d` / `agg_1h_180d` measurements)
+- `$vlan` — 14 VLAN ของอาคาร MIIX สำหรับ Section 6 dropdown
 
-1. **MIIX-NetFlow-Collector-Health** (Infrastructure)
-   - Query: `count(in_bytes) FROM raw_24h.netflow WHERE time > now() - 10m`
-   - Fire if = 0 for 5 minutes
-   - Severity: critical
-   - Mute: none (24/7)
+## Alert Rules (4 rules)
 
-2. **MIIX-After-Hours-Activity** (Time-based Security)
-   - Query: `SUM(in_bytes) FROM agg_5m_7d.netflow_5m WHERE time > now() - 30m` (MIIX subnets)
-   - Fire if > 50 MB for 30 minutes
-   - Severity: warning
-   - Mute: daytime-mute (06:00-22:00) → fires only 22:00-06:00
+| # | Rule | Query | Threshold | For | Severity |
+|---|------|-------|-----------|-----|----------|
+| 1 | `MIIX-NetFlow-Collector-Health` | `count(in_bytes) FROM raw_24h.netflow WHERE time > now() - 10m` | < 1 | 10m | critical |
+| 2 | `MIIX-After-Hours-Activity` | `sum(in_bytes) FROM raw_24h.netflow WHERE time > now() - 30m AND src =~ /^203\.188\.5[2-4]\./` | > 25 MB (26,214,400 bytes) | 30m | warning |
+| 3 | `MIIX-Inbound-Anomaly-Detection` | `count(in_bytes) FROM raw_24h.netflow WHERE time > now() - 5m AND "direction" = 'in' GROUP BY "src"` | > 1,000 flows | 5m | critical |
+| 4 | `MIIX-Outbound-Anomaly-Detection` | `sum(in_bytes) FROM raw_24h.netflow WHERE time > now() - 5m AND "direction" = 'out' GROUP BY "src"` | > 100 MB (104,857,600 bytes) | 5m | critical |
 
-## Contact Points
+Reducer: `last` สำหรับ Alert 1-2 (query เดี่ยว), `max` สำหรับ Alert 3-4 (GROUP BY src เพื่อจับ src ใด ๆ ที่เกิน threshold)
 
-- `Email-MIIX` — Gmail SMTP → ${ALERT_EMAIL}
-- `Telegram-MIIX` — Bot → ${TELEGRAM_BOT_TOKEN} / ${TELEGRAM_CHAT_ID}
+## Contact Points (2)
 
-## Mute Timings
+- `Email-MIIX` — Gmail SMTP (port 587) → `${ALERT_EMAIL}`
+- `Telegram-MIIX` — Bot → `${TELEGRAM_BOT_TOKEN}` / `${TELEGRAM_CHAT_ID}`
 
-- `daytime-mute` — 06:00-22:00 ทุกวัน (สำหรับ After-Hours)
-- `outside-business-hours` — Sat/Sun + Mon-Fri 18:00-08:00 (reserved)
-- `office-hours` — Mon-Fri 08:00-18:00 (reserved)
+## Mute Timings (1)
+
+- `daytime-mute` — 06:00-20:00 Asia/Bangkok ทุกวัน (ใช้กับ Alert After-Hours-Activity เพื่อให้ fire เฉพาะช่วง 20:00-06:00)
+
+## Notification Policies (8 child routes)
+
+แต่ละ alert_type มี 2 routes (Email + Telegram):
+
+| Match | Receiver | Mute | continue | group_by |
+|---|---|---|---|---|
+| `alert_type=infrastructure` | Email-MIIX | — | true | — |
+| `alert_type=infrastructure` | Telegram-MIIX | — | false | — |
+| `alert_type=after-hours` | Email-MIIX | daytime-mute | true | — |
+| `alert_type=after-hours` | Telegram-MIIX | daytime-mute | false | — |
+| `alert_type=inbound-anomaly` | Email-MIIX | — | true | alertname, src |
+| `alert_type=inbound-anomaly` | Telegram-MIIX | — | false | alertname, src |
+| `alert_type=outbound-anomaly` | Email-MIIX | — | true | alertname, src |
+| `alert_type=outbound-anomaly` | Telegram-MIIX | — | false | alertname, src |
+
+Default receiver: `Telegram-MIIX`
+
+## Notification Templates (4)
+
+- `miix-email-subject` — Email subject line
+- `miix-email-body` — Email body (plain text with ASCII separators)
+- `miix-telegram` — Telegram message (HTML parse_mode=None to avoid `<` `>` issues)
+- `miix-room` — Helper template ใช้ Go template `match` function (regex) แปลง MIIX IP → VLAN + ชื่อห้อง
 
 ## Custom Email Template
 
-`templates/ng_alert_notification.html` — แก้ Grafana logo เป็น MUT logo (reference SVG URL ตรงจาก `https://mut.ac.th/wp-content/uploads/2025/10/MAHANAKORN-UNIVERSITY-OF-TECHNOLOGY-Logo.svg`)
+`templates/ng_alert_notification.html` — แก้ Grafana logo เป็น MUT logo
 
 Mount via docker-compose.yml:
 ```yaml
@@ -60,16 +86,30 @@ volumes:
   - ./grafana_templates/ng_alert_notification.html:/usr/share/grafana/public/emails/ng_alert_notification.html:ro
 ```
 
-> ⚠️ **Anonymization note:** Dashboard and alert rule queries use placeholder subnets `192.168.52/53/54.x`. After import you must edit the InfluxQL queries (search/replace `192\.168\.5[2-4]\.` → your actual subnet regex) for the panels and alerts to match real traffic.
+> ⚠️ **Anonymization note:** Dashboard และ alert rule queries ใน repo ใช้ placeholder subnets `192.168.52/53/54.x` หลัง import ต้องแก้ InfluxQL queries (search/replace `192\.168\.5[2-4]\.` → จริงตาม subnet ของระบบ) สำหรับ panel และ alert ให้ match traffic จริง
 
 ## Import / Restore
 
 ```bash
 # Dashboard
 curl -X POST -H "Content-Type: application/json" -u admin:admin \
-  -d @dashboards/miix-production-final.json \
+  -d @dashboards/miix-network-monitor-bidir.json \
   http://localhost:3000/api/dashboards/db
 
-# Alert rules (use provisioning file or API)
-# See https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/
+# Alert rules + contact points + mute timings + policies + templates
+# Use Grafana provisioning files หรือ API:
+# https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/
+```
+
+## Verification
+
+```bash
+# Dashboard available
+curl -s -u admin:admin http://localhost:3000/api/search?type=dash-db | jq '.[] | .title'
+
+# Alert rules deployed
+curl -s -u admin:admin http://localhost:3000/api/v1/provisioning/alert-rules | jq '. | length'
+
+# Contact points
+curl -s -u admin:admin http://localhost:3000/api/v1/provisioning/contact-points | jq '.[] | .name'
 ```
